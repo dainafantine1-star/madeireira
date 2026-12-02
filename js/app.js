@@ -1,6 +1,12 @@
 const App=(()=>{
   const $=id=>document.getElementById(id),esc=StoreCore.escape,CART_KEY='mp_cart_v1';
   let products=[],categories=[],company={},banners=[],cart=[],ready=false,mode='all',category='todas',search='',refreshing=false,version='';
+  // O catálogo mostra `catalogRows` linhas por página. Em telas estreitas a
+  // grade cai para 3 ou 2 colunas, então a página fica mais comprida — é
+  // proposital, para o tamanho não mudar ao girar o aparelho.
+  const catalogRows=5;
+  let productsPerPage=catalogRows*4;
+  let catalogPage=1;
   const maxQuantity=()=>company.maxQuoteQuantity || 99;
   async function api(path,options={}){const response=await fetch(`/api/${path}`,{...options,cache:'no-store',headers:{'Content-Type':'application/json',...options.headers},signal:AbortSignal.timeout(15000)});let data;try{data=await response.json();}catch{throw new Error('Não foi possível comunicar com a loja.');}if(!response.ok)throw new Error(data.error || 'Serviço indisponível.');return data;}
   let sessionKey;try{sessionKey=sessionStorage.getItem('mp_metrics_session');if(!/^[a-f0-9-]{36}$/i.test(sessionKey||'')){sessionKey=crypto.randomUUID();sessionStorage.setItem('mp_metrics_session',sessionKey);}}catch{sessionKey=crypto.randomUUID();}
@@ -29,11 +35,33 @@ const App=(()=>{
     const action=`<button type="button" class="product__btn" data-add="${p.id}">Adicionar ao carrinho ${UI.icon('plus')}</button>`;
     return `<article class="product" data-id="${p.id}"><a class="product__media" href="${href}" aria-label="Ver ${esc(p.name)}">${image?`<img class="product__img" src="${esc(image)}" alt="${esc(p.name)}" width="480" height="480"${UI.responsive(image)} decoding="async" loading="lazy">`:UI.photoPlaceholder()}${badgeHtml}</a><div class="product__body"><span class="product__category">${esc(p.categoryLabel)}</span><h3 class="product__name"><a href="${href}">${esc(p.name)}</a></h3><p class="product__dimensions">${esc(p.shortDescription||StoreCore.dimensions(p))}</p><div class="product__price-row">${p.offer?`<s class="product__price-old">De ${UI.formatPrice(p.oldPrice)}</s>`:''}<span class="product__price">${p.offer?'por ':''}${UI.formatPrice(p.price)}</span>${StoreCore.unitLabel(p.unit)?`<span class="product__unit">/ ${esc(StoreCore.unitLabel(p.unit))}</span>`:''}</div>${p.price!==null&&!company.confirmed?'<small class="price-disclaimer">Valor de referência</small>':''}${action}</div></article>`;
   }).join('');}
-  function renderProducts(){
+  function renderCatalogPage(){
     const filtered=products.filter(p=>(category==='todas'||p.category===category)&&(mode!=='promotions'||p.offer)&&StoreCore.matches(p,search));
-    $('productsGrid').innerHTML=productCards(filtered);$('emptyState').hidden=!ready||!!filtered.length;$('productCount').textContent='';
+    const totalPages=Math.max(1,Math.ceil(filtered.length/productsPerPage));
+    catalogPage=Math.min(catalogPage,totalPages);
+    const start=(catalogPage-1)*productsPerPage;
+    $('productsGrid').innerHTML=productCards(filtered.slice(start,start+productsPerPage));
+    UI.images($('productsGrid'));
+    $('emptyState').hidden=!ready||!!filtered.length;
+    $('productCount').textContent=ready&&filtered.length
+      ? (filtered.length===1?'1 produto':filtered.length+' produtos') : '';
+    const navigation=$('catalogPagination');
+    navigation.hidden=!ready||totalPages<2;
+    if(navigation.hidden){navigation.replaceChildren();return;}
+    const first=Math.max(1,Math.min(catalogPage-1,totalPages-2));
+    const numbers=Array.from({length:Math.min(3,totalPages)},(_,index)=>first+index);
+    const pageButton=number=>'<button type="button" data-catalog-page="'+number+'" aria-label="Página '+number+'"'+
+      (number===catalogPage?' aria-current="page"':'')+'>'+number+'</button>';
+    navigation.innerHTML='<button type="button" data-catalog-page="'+(catalogPage-1)+'"'+
+      (catalogPage===1?' disabled':'')+'>Anterior</button>'+numbers.map(pageButton).join('')+
+      '<button type="button" data-catalog-page="'+(catalogPage+1)+'"'+
+      (catalogPage===totalPages?' disabled':'')+'>Próxima</button>';
+    $('productCount').textContent+=' · Página '+catalogPage+' de '+totalPages;
+  }
+  function renderProducts(){
+    renderCatalogPage();
     $('catalogTitle').textContent=mode==='promotions'?'Produtos em promoção':search?'Resultados da busca':category==='todas'?'Produtos em destaque':categories.find(c=>c.id===category)?.label||'Produtos';$('searchSummary').textContent=search?`Resultados para “${search}”.`:'Confira as medidas e adicione os produtos à sua lista.';$('searchSummary').classList.toggle('is-search',!!search);$('promotionFilter').setAttribute('aria-pressed',String(mode==='promotions'));
-    const featured=products.filter(p=>p.featured);$('destaques').hidden=!featured.length;$('featuredGrid').innerHTML=productCards(featured);UI.images($('productsGrid'));UI.images($('featuredGrid'));
+    const featured=products.filter(p=>p.featured);$('destaques').hidden=!featured.length;$('featuredGrid').innerHTML=productCards(featured);UI.images($('featuredGrid'));
     $('featuredNav').hidden=!featured.length;
     const promotions=products.some(p=>p.offer);$('promotionFilter').hidden=!promotions;
     document.querySelectorAll('[data-mode="promotions"]').forEach(link=>link.hidden=!promotions);
@@ -134,11 +162,15 @@ const App=(()=>{
   }
   function applyCatalog(data,initial=false){
     UI.media=data.media||[];products=data.products;categories=data.categories;company=StorefrontPolicy.company(data.settings);UI.confirmed=company.confirmed;banners=data.banners;version=JSON.stringify(data);ready=true;if(initial)cart=loadCart();if(category!=='todas'&&!categories.some(c=>c.id===category))category='todas';
-    document.documentElement.style.setProperty('--product-cols',String(Math.min(8,Math.max(4,Number(company.productColumns)||4))));
+    const colunas=Math.min(8,Math.max(4,Number(company.productColumns)||4));
+    document.documentElement.style.setProperty('--product-cols',String(colunas));
+    // As colunas vêm do painel (4 a 8); a página acompanha para manter as
+    // `catalogRows` linhas sempre cheias.
+    productsPerPage=colunas*catalogRows;
     renderCompany();renderHero();renderCategories();renderProducts();saveCart(false);$('catalogStatus').textContent='';ProductPage.render(products,company);
   }
-  async function load(){ready=false;$('catalogStatus').textContent='Carregando catálogo…';$('retryCatalog').hidden=true;$('productsGrid').setAttribute('aria-busy','true');try{const data=await api('catalog');applyCatalog(data,true);event('catalog_view');}catch{ready=false;$('productsGrid').replaceChildren();$('emptyState').hidden=true;$('catalogStatus').textContent='Catálogo indisponível no momento. Tente novamente em instantes.';$('retryCatalog').hidden=false;$('checkoutBtn').disabled=true;}finally{$('productsGrid').setAttribute('aria-busy','false');}}
-  async function refresh(){if(!ready||refreshing||document.visibilityState==='hidden'||document.querySelector('dialog[open],.modal.is-open,.drawer.is-open')||document.activeElement.closest('.product,.cart-item'))return;refreshing=true;try{const data=await api('catalog');if(JSON.stringify(data)!==version)applyCatalog(data);}catch{$('catalogStatus').textContent='Não foi possível atualizar os produtos agora. Vamos conferir os itens quando você enviar a solicitação.';}finally{refreshing=false;}}
+  async function load(){ready=false;$('catalogPagination').hidden=true;$('productCount').textContent='';$('catalogStatus').textContent='Carregando catálogo…';$('retryCatalog').hidden=true;$('productsGrid').setAttribute('aria-busy','true');try{const data=await api('catalog');applyCatalog(data,true);event('catalog_view');}catch{ready=false;$('productsGrid').replaceChildren();$('emptyState').hidden=true;$('catalogStatus').textContent='Catálogo indisponível no momento. Tente novamente em instantes.';$('retryCatalog').hidden=false;$('checkoutBtn').disabled=true;}finally{$('productsGrid').setAttribute('aria-busy','false');}}
+  async function refresh(){if(!ready||refreshing||document.visibilityState==='hidden'||document.querySelector('dialog[open],.modal.is-open,.drawer.is-open')||document.activeElement.closest('.product,.cart-item,#catalogPagination'))return;refreshing=true;try{const data=await api('catalog');if(JSON.stringify(data)!==version)applyCatalog(data);}catch{$('catalogStatus').textContent='Não foi possível atualizar os produtos agora. Vamos conferir os itens quando você enviar a solicitação.';}finally{refreshing=false;}}
   function validItem(p,qty){if(!p?.available){UI.toast('Produto indisponível.');return false;}if(!StoreCore.validQuantity(qty,p.unit,maxQuantity())){UI.toast(`Informe uma quantidade válida. ${['m','m2','m3'].includes(p.unit)?'Use até três casas decimais.':'Use quantidade inteira.'}`);return false;}return true;}
   function addToCart(id,qty=1,details={}){
     const p=products.find(p=>p.id===id);if(!ready||!validItem(p,qty))return false;const total=cart.filter(i=>i.id===id).reduce((n,i)=>n+i.qty,0)+qty;
@@ -168,16 +200,24 @@ const App=(()=>{
     if(!tab)location.assign(url);
   }
   function requestProduct(id,qty=1,details={}){const p=products.find(p=>p.id===id);if(!validItem(p,qty))return;if(p.stock!==null&&qty>p.stock){UI.toast('Quantidade maior que o estoque disponível.');return;}openRequest([{id,qty,lineKey:`p${id}`,measures:details.measures||'',specifications:details.specifications||'',...details.measurement?{measurement:details.measurement}:{}}]);}
-  function catalogMode(next){mode=next;$('promotionFilter').setAttribute('aria-pressed',String(mode==='promotions'));renderProducts();}
+  function catalogMode(next){mode=next;catalogPage=1;$('promotionFilter').setAttribute('aria-pressed',String(mode==='promotions'));renderProducts();}
   function init(){
     UI.icons();$('year').textContent=new Date().getFullYear();$('retryCatalog').onclick=load;$('cartToggle').onclick=()=>UI.openDrawer();$('cartClose').onclick=()=>UI.closeDrawer();$('overlay').onclick=()=>UI.closeDrawer();
     $('clearCart').onclick=()=>{if(cart.length&&confirm('Limpar todos os itens do orçamento?')){cart=[];saveCart();UI.toast('Orçamento limpo.');}};$('checkoutBtn').onclick=()=>openRequest(cart);
-    $('clearFilters').onclick=()=>{category='todas';search='';mode='all';$('searchInput').value='';renderProducts();};$('promotionFilter').onclick=()=>catalogMode(mode==='promotions'?'all':'promotions');
-    $('searchInput').oninput=e=>{search=e.target.value;if(!ProductPage.id)renderProducts();};$('searchForm').onsubmit=e=>{e.preventDefault();search=$('searchInput').value;if(ProductPage.id){location.assign('/?busca='+encodeURIComponent(search)+'#catalogo');return;}renderProducts();$('catalogo').scrollIntoView({behavior:'auto'});};
+    $('clearFilters').onclick=()=>{category='todas';search='';mode='all';catalogPage=1;$('searchInput').value='';renderProducts();};$('promotionFilter').onclick=()=>catalogMode(mode==='promotions'?'all':'promotions');
+    $('searchInput').oninput=e=>{search=e.target.value;catalogPage=1;if(!ProductPage.id)renderProducts();};$('searchForm').onsubmit=e=>{e.preventDefault();search=$('searchInput').value;if(ProductPage.id){location.assign('/?busca='+encodeURIComponent(search)+'#catalogo');return;}catalogPage=1;renderProducts();$('catalogo').scrollIntoView({behavior:'auto'});};
+    $('catalogPagination').onclick=e=>{
+      const button=e.target.closest('[data-catalog-page]');
+      if(!button||button.disabled||Number(button.dataset.catalogPage)===catalogPage)return;
+      catalogPage=Number(button.dataset.catalogPage);
+      renderCatalogPage();
+      $('catalogTitle').focus({preventScroll:true});
+      $('catalogo').scrollIntoView({block:'start'});
+    };
     document.body.addEventListener('click',e=>{
       const modeLink=e.target.closest('[data-mode]');if(modeLink)catalogMode(modeLink.dataset.mode);
       else if(e.target.closest('a')?.getAttribute('href')==='#promocoes')catalogMode('promotions');
-      const cat=e.target.closest('[data-cat]');if(cat){category=cat.dataset.cat;renderProducts();const replacement=$('categoryTiles').querySelector(`[data-cat="${category}"]`);replacement?.focus({preventScroll:true});return;}
+      const cat=e.target.closest('[data-cat]');if(cat){category=cat.dataset.cat;catalogPage=1;renderProducts();const replacement=$('categoryTiles').querySelector(`[data-cat="${category}"]`);replacement?.focus({preventScroll:true});return;}
       if(e.target.closest('[data-open-cart]')){UI.openDrawer();return;}
       const add=e.target.closest('[data-add]'),details=e.target.closest('[data-details]');
       if(add&&!add.disabled){const p=products.find(p=>p.id===Number(add.dataset.add));if(p&&['m','m2','m3'].includes(p.unit)){location.assign(ProductPage.url(p));return;}if(addToCart(Number(add.dataset.add)))UI.toast('Produto adicionado ao carrinho.');return;}
