@@ -48,8 +48,11 @@ const App=(()=>{
     const navigation=$('catalogPagination');
     navigation.hidden=!ready||totalPages<2;
     if(navigation.hidden){navigation.replaceChildren();return;}
-    const first=Math.max(1,Math.min(catalogPage-1,totalPages-2));
-    const numbers=Array.from({length:Math.min(3,totalPages)},(_,index)=>first+index);
+    // Mostra até 5 números centrados na página atual. Com poucas páginas
+    // mostra todas, senão a última ficaria escondida atrás de "Próxima".
+    const span=Math.min(5,totalPages);
+    const first=Math.max(1,Math.min(catalogPage-Math.floor(span/2),totalPages-span+1));
+    const numbers=Array.from({length:span},(_,index)=>first+index);
     const pageButton=number=>'<button type="button" data-catalog-page="'+number+'" aria-label="Página '+number+'"'+
       (number===catalogPage?' aria-current="page"':'')+'>'+number+'</button>';
     navigation.innerHTML='<button type="button" data-catalog-page="'+(catalogPage-1)+'"'+
