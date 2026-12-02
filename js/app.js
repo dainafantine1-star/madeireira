@@ -89,7 +89,7 @@ const App=(()=>{
     const benefits=company.confirmed&&configured.length&&!seedBenefits?configured:steps;
     $('benefits').innerHTML=benefits.map((b,i)=>`<div class="benefit"><span class="benefit-symbol" aria-hidden="true">${UI.icon(['check','list','message'][i%3])}</span><div><strong>${esc(b.title)}</strong><p>${esc(b.text)}</p></div></div>`).join('');
     for(const id of ['headerWhats','waFloat','contactWhats']){const link=$(id);link.href=company.canWhatsapp?whatsappUrl(company.whatsapp,company.whatsappMessage):'#catalogo';link.removeAttribute('aria-disabled');if(company.canWhatsapp){link.target='_blank';link.rel='noopener';}else{link.removeAttribute('target');link.removeAttribute('rel');}}
-    $('headerWhatsLabel').textContent=company.canWhatsapp?'WhatsApp':'Solicitar orçamento';$('contactWhats').textContent=company.canWhatsapp?'Falar com a equipe':'Escolher produtos';$('waFloat').hidden=!company.canWhatsapp;
+    $('headerWhatsLabel').textContent='Falar com a equipe';$('contactWhats').textContent=company.canWhatsapp?'Falar com a equipe':'Escolher produtos';$('waFloat').hidden=!company.canWhatsapp;
     $('headerPhone').textContent=company.confirmed?company.phone:'Dados em atualização';
     UI.images($('header'));UI.images(document.querySelector('.footer'));
   }

@@ -408,3 +408,27 @@ body { background: var(--paper); }
   outline:2px solid #292019;
   outline-offset:2px;
 }
+
+/* ——— Cabeçalho: "Falar com a equipe" sem invadir o carrinho ———
+   O rótulo tinha max-width fixo (125px, e 105px abaixo de 1100) junto de
+   white-space:nowrap sem corte, então o texto pintava por cima do botão do
+   carrinho — 3px em telas largas, 31px entre 800 e 1100. Agora a caixa
+   acompanha o texto, encolhe com reticências só se faltar espaço, e o
+   carrinho nunca é comprimido. O contador ganha folga para não cobrir a
+   palavra "Carrinho". Fora das telas estreitas o comportamento do celular
+   continua o mesmo. */
+@media (min-width: 761px) {
+  .header-whats {
+    max-width: none;
+    min-width: 0;
+    flex: 0 1 auto;
+  }
+  .header-whats span:last-child {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .quote-toggle { flex-shrink: 0; }
+  .cart-ico { margin-right: 14px; }
+}
