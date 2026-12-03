@@ -41,3 +41,9 @@ Microsoft/Windows/PowerShell/ModuleAnalysisCache
 
 # Claude Code local settings (personal permissions)
 .claude/settings.local.json
+
+# Scripts e capturas de trabalho (diagnóstico, simulação, deploy pontual).
+# Nunca versionar: podem conter credencial de acesso.
+.scratch/
+.tmp-deploy/
+.tmp-plan/
