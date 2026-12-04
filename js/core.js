@@ -25,12 +25,11 @@ globalThis.StoreCore = Object.freeze({
             if(!p?.available||!this.validQuantity(item.qty,p.unit,company.maxQuoteQuantity||10000))throw Error('Produto ou quantidade indisponível. Revise sua lista.');
             quantities.set(p.id,(quantities.get(p.id)||0)+item.qty);
             if(p.stock!=null&&quantities.get(p.id)>p.stock+0.0000001)throw Error('Quantidade maior que o estoque disponível. Revise sua lista.');
-            let measures=item.measures||'Conforme catálogo';
-            if(item.measurement){const result=WoodMeasure.calculate(p.unit,item.measurement);if(result.qty!==item.qty)throw Error('As medidas mudaram. Refaça o cálculo.');measures=result.formula;}
+            if(item.measurement){const result=WoodMeasure.calculate(p.unit,item.measurement);if(result.qty!==item.qty)throw Error('As medidas mudaram. Refaça o cálculo.');}
             const cents=this.hasPrice(p.price)?Math.round(p.price*100):null;
             const subtotal=cents===null?null:Math.round(cents*item.qty);
             if(subtotal===null)consultation=true;else total+=subtotal;
-            return `Item ${index+1}: ${p.name}\nSKU: ${p.sku||'Não informado'}\nReferência: ${p.reference||'Não informada'}\nMedidas/especificações: ${Object.entries(p.specs||{}).map(([k,v])=>`${k}: ${v}`).join('; ')}\nDimensões: ${this.dimensions(p)}\n${this.length(p)}\nMedidas solicitadas: ${measures}\nEspecificações solicitadas: ${item.specifications||'Conforme catálogo'}\nQuantidade: ${number(item.qty)}${this.unitLabel(p.unit)?' '+p.unit:''}\nPreço unitário estimado: ${money(cents)}\nSubtotal estimado do item: ${money(subtotal)}\nCondição comercial: ${p.commercialTerms||company.commercialTerms||'A confirmar com a equipe.'}`;
+            return `Item ${index+1}: ${p.name}\nSKU: ${p.sku||'Não informado'}\nReferência: ${p.reference||'Não informada'}\nQuantidade: ${number(item.qty)}${this.unitLabel(p.unit)?' '+p.unit:''}\nPreço unitário: ${money(cents)}\nSubtotal: ${money(subtotal)}`;
         });
         return `${company.whatsappMessage||'Olá! Gostaria de consultar esta lista.'}\n\nLISTA DE PRODUTOS (${items.length} itens)\n\n${lines.join('\n\n')}\n\n${consultation&&total===0?'Total: Sob consulta':`${consultation?'Subtotal dos itens com preço':'Total estimado'}: ${money(total)}`}${consultation?'\nHá itens sob consulta; total final a confirmar.':''}\n${company.commercialTerms||'Preços e disponibilidade sujeitos à confirmação.'}\nAguardando confirmação da equipe.`;
     },

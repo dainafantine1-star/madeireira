@@ -26,7 +26,8 @@ async function prepare(page){
 function checkMessage(url){
   const parsed=new URL(url);expect(parsed.origin+parsed.pathname).toBe('https://wa.me/5571999998888');
   const message=parsed.searchParams.get('text');
-  for(const text of ['LISTA DE PRODUTOS (3 itens)','SKU: SKU-M2','Referência: REF-M2','SKU: SKU-PORTA','Tábua São José & Cia','2,5 m × 0,3 m × 4','Corte liso','Corte menor','Quantidade: 0,125 m2','Subtotal estimado do item: Sob consulta','142,19'])expect(message).toContain(text);
+  for(const text of ['LISTA DE PRODUTOS (3 itens)','SKU: SKU-M2','Referência: REF-M2','SKU: SKU-PORTA','Tábua São José & Cia','Quantidade: 0,125 m2','Subtotal: Sob consulta','142,19'])expect(message).toContain(text);
+  expect(message).not.toMatch(/Medidas\/especificações|Medidas solicitadas|Especificações solicitadas|Condição comercial|Cedro|Corte liso|Corte menor/);
 }
 test('one click opens the complete WhatsApp list without form or registration',async({page,context})=>{
   let submissions=0;page.on('request',r=>{if(r.url().endsWith('/api/quotes'))submissions++;});
@@ -47,10 +48,10 @@ test('blocked popup redirects the current page directly to WhatsApp',async({page
 test('extensive lists keep every item available to copy without collecting personal data',async({page})=>{
   await page.addInitScript(()=>{window.open=url=>{window.openedUrl=url;return {opener:null};};Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.copiedQuote=text;}}});});
   await prepare(page);
-  await page.evaluate(id=>localStorage.setItem('mp_cart_v1',JSON.stringify(Array.from({length:40},(_,i)=>({id,qty:1,lineKey:'L'+i,specifications:'Detalhes do corte '.repeat(50)+(i===39?'ÚLTIMO ITEM':'')})))),consultation.id);
+  await page.evaluate(id=>localStorage.setItem('mp_cart_v1',JSON.stringify(Array.from({length:150},(_,i)=>({id,qty:1,lineKey:'L'+i,measures:'Detalhes do corte '.repeat(50)+(i===149?'ÚLTIMO ITEM':'')})))),consultation.id);
   await page.reload();await page.locator('#cartToggle').click();await page.locator('#checkoutBtn').click();
-  await expect(page.locator('#quoteDialog')).toBeVisible();await expect(page.locator('#quoteFullMessage')).toHaveValue(/ÚLTIMO ITEM/);
+  await expect(page.locator('#quoteDialog')).toBeVisible();await expect(page.locator('#quoteFullMessage')).toHaveValue(/Item 150:/);
   expect(await page.evaluate(()=>window.openedUrl)).toBe('https://wa.me/5571999998888');
   await expect(page.locator('#quoteDialog input,#quoteDialog select')).toHaveCount(0);
-  await page.getByRole('button',{name:'Copiar lista completa'}).click();expect(await page.evaluate(()=>window.copiedQuote)).toContain('ÚLTIMO ITEM');
+  await page.getByRole('button',{name:'Copiar lista completa'}).click();expect(await page.evaluate(()=>window.copiedQuote)).toContain('Item 150:');
 });
